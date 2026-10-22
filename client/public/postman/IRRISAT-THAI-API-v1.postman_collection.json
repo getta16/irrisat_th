@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "IRRISAT-THAI API v1",
-    "description": "API อ่านอย่างเดียวของ IRRISAT-THAI — ข้อมูลแปลง, NDVI และ Kc\n\n**เริ่มใช้:** ไม่ต้องใช้คีย์ — ส่งเฉพาะแปลงของ gettiraput@gmail.com\n1. เปิด **01 รายการแปลง** → Send — ระบบจะเก็บ id ของแปลงลงตัวแปร `areaId` ให้เอง\n2. คำขออื่นใช้ `{{areaId}}` ต่อได้เลย\n\n- Kc = 1.37 × NDVI − 0.086 จำกัดช่วง 0-1.25\n- จำกัด 60 คำขอ/นาที/IP · คำขอแรกหลังพักนานรอ 10-30 วินาที\n- `/ndvi/latest` ใช้ ~75 วินาทีตอนแคชว่าง — ตั้ง Settings → General → Request timeout เป็น 300000\n- ทดสอบกับเครื่องตัวเอง: เปลี่ยน `base` เป็น `http://localhost:5174/api/v1`",
+    "description": "API อ่านอย่างเดียวของ IRRISAT-THAI — ข้อมูลแปลง, NDVI และ Kc\n\n**เริ่มใช้:** ไม่ต้องใช้คีย์ — ค่าเริ่มต้นได้แปลงของ gettiraput@gmail.com\nถ้าจะดึงแปลงของตัวเอง: ลงชื่อเข้าใช้หน้า /developers.html → กด \"เปิดให้ดึงแปลงของฉันผ่าน API\" → ใส่อีเมลในตัวแปร `owner` (แท็บ Variables ของ collection)\n\n1. เปิด **01 รายการแปลง** → Send — ระบบจะเก็บ id ของแปลงลงตัวแปร `areaId` ให้เอง\n2. คำขออื่นใช้ `{{areaId}}` ต่อได้เลย\n\n- Kc = 1.37 × NDVI − 0.086 จำกัดช่วง 0-1.25\n- จำกัด 60 คำขอ/นาที/IP · คำขอแรกหลังพักนานรอ 10-30 วินาที\n- `/ndvi/latest` ใช้ ~75 วินาทีตอนแคชว่าง — ตั้ง Settings → General → Request timeout เป็น 300000\n- ทดสอบกับเครื่องตัวเอง: เปลี่ยน `base` เป็น `http://localhost:5174/api/v1`",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -24,6 +24,12 @@
       "key": "base",
       "value": "https://irrisat-thai-29589356609.us-central1.run.app/api/v1",
       "type": "string"
+    },
+    {
+      "key": "owner",
+      "value": "",
+      "type": "string",
+      "description": "อีเมลเจ้าของแปลง ว่าง = gettiraput@gmail.com"
     },
     {
       "key": "areaId",
@@ -67,7 +73,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base}}/areas",
+              "raw": "{{base}}/areas?owner={{owner}}",
               "host": [
                 "{{base}}"
               ],
@@ -76,6 +82,11 @@
               ],
               "query": [
                 {
+                  "key": "owner",
+                  "value": "{{owner}}",
+                  "description": "อีเมลเจ้าของแปลง — ว่าง = แปลงของ gettiraput@gmail.com · อีเมลอื่นต้องกดเปิดให้ดึงผ่าน API ในหน้าเว็บก่อน"
+                },
+                {
                   "key": "geometry",
                   "value": "1",
                   "description": "แนบรูปทรง (GeoJSON geometry) ของแต่ละแปลง",
@@ -83,7 +94,7 @@
                 }
               ]
             },
-            "description": "รายการแปลงทั้งหมดของ gettiraput@gmail.com\n\nหลัง Send จะเก็บ id ลง `areaId` ให้ — ตั้งตัวแปร `areaName` เพื่อเลือกแปลงตามชื่อ"
+            "description": "รายการแปลงทั้งหมดของอีเมลใน `owner` (ว่าง = gettiraput@gmail.com)\n\nหลัง Send จะเก็บ id ลง `areaId` ให้ — ตั้งตัวแปร `areaName` เพื่อเลือกแปลงตามชื่อ"
           },
           "response": []
         },
@@ -104,13 +115,20 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base}}/areas/{{areaId}}",
+              "raw": "{{base}}/areas/{{areaId}}?owner={{owner}}",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "areas",
                 "{{areaId}}"
+              ],
+              "query": [
+                {
+                  "key": "owner",
+                  "value": "{{owner}}",
+                  "description": "อีเมลเจ้าของแปลง — ว่าง = แปลงของ gettiraput@gmail.com · อีเมลอื่นต้องกดเปิดให้ดึงผ่าน API ในหน้าเว็บก่อน"
+                }
               ]
             },
             "description": "ข้อมูลแปลงตาม `areaId` พร้อม geometry"
@@ -134,12 +152,19 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base}}/areas.geojson",
+              "raw": "{{base}}/areas.geojson?owner={{owner}}",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "areas.geojson"
+              ],
+              "query": [
+                {
+                  "key": "owner",
+                  "value": "{{owner}}",
+                  "description": "อีเมลเจ้าของแปลง — ว่าง = แปลงของ gettiraput@gmail.com · อีเมลอื่นต้องกดเปิดให้ดึงผ่าน API ในหน้าเว็บก่อน"
+                }
               ]
             },
             "description": "FeatureCollection ของทุกแปลง — ใช้ **Send and Download** บันทึกเป็นไฟล์ `.geojson` แล้วลากเข้า QGIS"
@@ -175,7 +200,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base}}/areas/{{areaId}}/ndvi?start=2026-06-01&end=2026-09-15",
+              "raw": "{{base}}/areas/{{areaId}}/ndvi?owner={{owner}}&start=2026-06-01&end=2026-09-15",
               "host": [
                 "{{base}}"
               ],
@@ -185,6 +210,11 @@
                 "ndvi"
               ],
               "query": [
+                {
+                  "key": "owner",
+                  "value": "{{owner}}",
+                  "description": "อีเมลเจ้าของแปลง — ว่าง = แปลงของ gettiraput@gmail.com · อีเมลอื่นต้องกดเปิดให้ดึงผ่าน API ในหน้าเว็บก่อน"
+                },
                 {
                   "key": "start",
                   "value": "2026-06-01",
@@ -237,7 +267,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base}}/areas/{{areaId}}/timeseries?start=2026-08-01&end=2026-09-15&weather=1",
+              "raw": "{{base}}/areas/{{areaId}}/timeseries?owner={{owner}}&start=2026-08-01&end=2026-09-15&weather=1",
               "host": [
                 "{{base}}"
               ],
@@ -247,6 +277,11 @@
                 "timeseries"
               ],
               "query": [
+                {
+                  "key": "owner",
+                  "value": "{{owner}}",
+                  "description": "อีเมลเจ้าของแปลง — ว่าง = แปลงของ gettiraput@gmail.com · อีเมลอื่นต้องกดเปิดให้ดึงผ่าน API ในหน้าเว็บก่อน"
+                },
                 {
                   "key": "start",
                   "value": "2026-08-01",
@@ -293,7 +328,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base}}/ndvi/latest?days=60",
+              "raw": "{{base}}/ndvi/latest?owner={{owner}}&days=60",
               "host": [
                 "{{base}}"
               ],
@@ -302,6 +337,11 @@
                 "latest"
               ],
               "query": [
+                {
+                  "key": "owner",
+                  "value": "{{owner}}",
+                  "description": "อีเมลเจ้าของแปลง — ว่าง = แปลงของ gettiraput@gmail.com · อีเมลอื่นต้องกดเปิดให้ดึงผ่าน API ในหน้าเว็บก่อน"
+                },
                 {
                   "key": "days",
                   "value": "60",
@@ -324,7 +364,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base}}/areas/{{areaId}}/ndvi?start=2026-06-01&end=2026-09-15&format=csv",
+              "raw": "{{base}}/areas/{{areaId}}/ndvi?owner={{owner}}&start=2026-06-01&end=2026-09-15&format=csv",
               "host": [
                 "{{base}}"
               ],
@@ -334,6 +374,11 @@
                 "ndvi"
               ],
               "query": [
+                {
+                  "key": "owner",
+                  "value": "{{owner}}",
+                  "description": "อีเมลเจ้าของแปลง — ว่าง = แปลงของ gettiraput@gmail.com · อีเมลอื่นต้องกดเปิดให้ดึงผ่าน API ในหน้าเว็บก่อน"
+                },
                 {
                   "key": "start",
                   "value": "2026-06-01",
@@ -361,7 +406,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base}}/areas/{{areaId}}/timeseries?start=2026-08-01&end=2026-09-15&weather=1&format=csv",
+              "raw": "{{base}}/areas/{{areaId}}/timeseries?owner={{owner}}&start=2026-08-01&end=2026-09-15&weather=1&format=csv",
               "host": [
                 "{{base}}"
               ],
@@ -371,6 +416,11 @@
                 "timeseries"
               ],
               "query": [
+                {
+                  "key": "owner",
+                  "value": "{{owner}}",
+                  "description": "อีเมลเจ้าของแปลง — ว่าง = แปลงของ gettiraput@gmail.com · อีเมลอื่นต้องกดเปิดให้ดึงผ่าน API ในหน้าเว็บก่อน"
+                },
                 {
                   "key": "start",
                   "value": "2026-08-01",
@@ -403,7 +453,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base}}/ndvi/latest?days=60&format=csv",
+              "raw": "{{base}}/ndvi/latest?owner={{owner}}&days=60&format=csv",
               "host": [
                 "{{base}}"
               ],
@@ -412,6 +462,11 @@
                 "latest"
               ],
               "query": [
+                {
+                  "key": "owner",
+                  "value": "{{owner}}",
+                  "description": "อีเมลเจ้าของแปลง — ว่าง = แปลงของ gettiraput@gmail.com · อีเมลอื่นต้องกดเปิดให้ดึงผ่าน API ในหน้าเว็บก่อน"
+                },
                 {
                   "key": "days",
                   "value": "60",

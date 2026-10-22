@@ -571,7 +571,8 @@ new_irresat/
 │   │   └── publicApi.js   GET  /api/v1/*        — API ภายนอก (API key) NDVI + Kc
 │   ├── services/
 │   │   ├── auth.js        ตรวจ Google ID token + รายชื่ออีเมลที่อนุญาต
-│   │   ├── publicAccess.js  ผูก /api/v1 กับแปลงของ PUBLIC_API_OWNER + จำกัดคำขอต่อนาที
+│   │   ├── publicAccess.js  เลือกแปลงของ /api/v1 ตาม ?owner= + จำกัดคำขอต่อนาที
+│   │   ├── apiSharing.js  รายชื่ออีเมลที่เจ้าของเปิดให้ดึงผ่าน /api/v1?owner=
 │   │   ├── ndvi.js        NDVI ที่กรองเมฆแล้ว + แคช (ใช้ร่วมกันทั้งหน้าเว็บและ /api/v1)
 │   │   ├── cache.js       แคชในหน่วยความจำ 30 นาที
 │   │   ├── range.js       ตรวจและเติมช่วงวันที่
@@ -626,9 +627,14 @@ new_irresat/
 
 ### API ภายนอก `/api/v1` — ดึง NDVI และ Kc ไปใช้ในระบบอื่น
 
-สำหรับ script / QGIS / Power BI — **ไม่ต้องล็อกอินและไม่ต้องใช้ API key**
-ส่ง**เฉพาะแปลงของ `gettiraput@gmail.com`** เท่านั้น (เปลี่ยนได้ด้วย `PUBLIC_API_OWNER` ใน `.env`)
-อ่านได้อย่างเดียว แก้/ลบแปลงไม่ได้ ใครมี URL ก็ดึงแปลงชุดนี้ได้ รวมทั้งรูปทรงแปลง
+สำหรับ script / QGIS / Power BI — **ไม่ต้องล็อกอินและไม่ต้องใช้ API key** อ่านได้อย่างเดียว แก้/ลบแปลงไม่ได้
+
+- ไม่ใส่ `owner` → แปลงของ `gettiraput@gmail.com` (เปลี่ยนได้ด้วย `PUBLIC_API_OWNER` ใน `.env`)
+- `?owner=<อีเมล>` → แปลงของอีเมลนั้น **เฉพาะเมื่อเจ้าของกดเปิดเองแล้ว** ในหน้า `/developers.html`
+  (ปุ่ม "เปิดให้ดึงแปลงของฉันผ่าน API") ยังไม่เปิดจะตอบ `403` — เก็บรายชื่อไว้ใน `api-sharing.json`
+  ที่เดียวกับข้อมูลแปลง (GCS หรือ `server/data/`)
+
+ไม่มีคีย์ยืนยันว่าผู้เรียกเป็นใคร — ใครรู้อีเมลที่เปิดไว้ก็ดึงแปลงชุดนั้นได้ รวมทั้งรูปทรงแปลง
 
 | Path | คืนอะไร |
 | --- | --- |
@@ -639,7 +645,7 @@ new_irresat/
 | `GET /api/v1/areas/:id/timeseries` | NDVI + Kc **รายวัน** (เติมค่าระหว่างภาพ) — `?weather=1` เพิ่ม ET₀ / ETc / ฝน |
 | `GET /api/v1/ndvi/latest` | ภาพล่าสุดของทุกแปลง — `?days=60` หาย้อนหลังกี่วัน (สูงสุด 180) |
 
-พารามิเตอร์ร่วม: `start`, `end` (`YYYY-MM-DD`, ค่าเริ่มต้น 180 วันย้อนหลัง, ขอได้ไม่เกิน 4,020 วัน = ย้อนหลังได้ถึง 1 ม.ค. ของ 10 ปีก่อน),
+พารามิเตอร์ร่วม: `owner` (อีเมลเจ้าของแปลง ใช้ได้ทุกเส้นทาง), `start`, `end` (`YYYY-MM-DD`, ค่าเริ่มต้น 180 วันย้อนหลัง, ขอได้ไม่เกิน 4,020 วัน = ย้อนหลังได้ถึง 1 ม.ค. ของ 10 ปีก่อน),
 `fromYear` (เช่น `fromYear=2018` = ตั้งแต่ 1 ม.ค. 2018 ใช้แทน `start` ได้),
 `collection` (`S2` หรือ `LANDSAT`, ค่าเริ่มต้นตามที่ตั้งไว้ในแปลง), `maxCloud` (0-100),
 `format=csv` (เส้นทาง `ndvi`, `timeseries`, `ndvi/latest`)
@@ -649,6 +655,7 @@ $base = 'https://irrisat-thai-xxxxxxxx-uc.a.run.app/api/v1'
 Invoke-RestMethod "$base/areas"
 Invoke-RestMethod "$base/areas/<id>/ndvi?start=2026-06-01&end=2026-09-15"
 Invoke-WebRequest "$base/areas/<id>/timeseries?weather=1&format=csv" -OutFile ts.csv
+Invoke-RestMethod "$base/areas?owner=somchai@gmail.com"   # แปลงของอีเมลที่เปิดไว้
 ```
 
 **อ่านค่าให้ถูก**
@@ -676,7 +683,7 @@ Invoke-WebRequest "$base/areas/<id>/timeseries?weather=1&format=csv" -OutFile ts
 ทดสอบกับเซิร์ฟเวอร์ที่เปิดอยู่: `npm run test:api`
 
 **Postman** — Import ไฟล์ `client/public/postman/IRRISAT-THAI-API-v1.postman_collection.json` (หรือดาวน์โหลดจากหน้า `/developers.html` ของเว็บ)
-แล้วกด Send ที่ **01 รายการแปลง** ก่อน (ไม่ต้องใส่คีย์)
+แล้วกด Send ที่ **01 รายการแปลง** ก่อน (ไม่ต้องใส่คีย์ — ดึงแปลงของตัวเองให้ใส่อีเมลในตัวแปร `owner`)
 ระบบจะเก็บ id ลง `areaId` ให้คำขออื่นใช้ต่อ — ตั้งตัวแปร `areaName` เพื่อเลือกแปลงตามชื่อ
 รันทั้งชุดจาก command line ได้ด้วย `npx newman run client/public/postman/IRRISAT-THAI-API-v1.postman_collection.json`
 

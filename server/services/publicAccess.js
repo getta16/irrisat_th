@@ -1,10 +1,12 @@
 /**
  * การเข้าถึง API ภายนอก (/api/v1) แบบไม่ต้องใช้คีย์
  *
- * ทุกคำขอเห็นเฉพาะแปลงของ PUBLIC_API_OWNER — req.apiOwner จึงถูกตั้งเป็นอีเมลนั้นเสมอ
+ * ไม่ใส่ ?owner= → แปลงของ PUBLIC_API_OWNER
+ * ?owner=<อีเมล>  → แปลงของอีเมลนั้น เฉพาะเมื่อเจ้าของกดเปิดไว้แล้ว (services/apiSharing.js)
  * ไม่มีคีย์ให้นับโควตา จึงจำกัดจำนวนคำขอต่อนาทีตาม IP ของผู้เรียกแทน
  */
 import { PUBLIC_API_OWNER, API_RATE_PER_MIN } from '../config.js'
+import { isShared } from './apiSharing.js'
 
 const WINDOW_MS = 60 * 1000
 /** ip → { windowStart, count } */
@@ -30,14 +32,29 @@ function overLimit(ip, res) {
   return false
 }
 
-export function publicApiAccess(req, res, next) {
+/** อีเมลจาก ?owner= (ว่าง = ไม่ได้ระบุ) */
+export const requestedOwner = (req) => String(req.query.owner || '').trim().toLowerCase()
+
+export async function publicApiAccess(req, res, next) {
   const ip = req.ip || 'unknown'
   if (overLimit(ip, res)) {
     return res.status(429).json({ error: `เรียกเกิน ${API_RATE_PER_MIN} ครั้งต่อนาที กรุณารอสักครู่` })
   }
 
+  const email = requestedOwner(req) || PUBLIC_API_OWNER
+  try {
+    if (!(await isShared(email))) {
+      return res.status(403).json({
+        error: 'อีเมลนี้ยังไม่ได้เปิดให้ดึงแปลงผ่าน API',
+        hint: 'เจ้าของต้องลงชื่อเข้าใช้หน้า API ข้อมูลแปลง แล้วกดเปิด "ให้ดึงแปลงของฉันผ่าน API"',
+      })
+    }
+  } catch (err) {
+    return next(err)
+  }
+
   // id = null เพราะไม่รู้ Google sub — store จะเทียบด้วยอีเมลแทน
-  req.apiOwner = { id: null, email: PUBLIC_API_OWNER }
+  req.apiOwner = { id: null, email }
   req.apiKeyHint = ip
   next()
 }

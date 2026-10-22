@@ -127,6 +127,35 @@
   color: var(--warn);
 }
 
+/* เลือกชุดแปลง: ของฉัน / ของเจ้าของค่าเริ่มต้น */
+.dev-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+
+.dev-source .dev-check {
+  padding: 6px 12px;
+  border: 1px solid var(--line, #dde4df);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.dev-source .dev-check.on {
+  border-color: var(--green-600);
+  background: var(--green-50);
+  font-weight: 600;
+}
+
+.dev-share {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+}
+
 .dev-copy {
   padding: 2px 8px;
   font-size: 12px;

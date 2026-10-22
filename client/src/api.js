@@ -76,6 +76,8 @@ export const api = {
   /** หน้า API ข้อมูลแปลง — เรียก /api/v1 ฉบับที่ใช้ token Google แทน API key */
   portalInfo: () => request('/portal/info'),
   portal: (path) => request(`/portal${path}`),
+  /** เปิด / ปิดให้ดึงแปลงของตัวเองผ่าน /api/v1?owner=<อีเมล> */
+  setSharing: (shared) => request('/portal/sharing', json('PUT', { shared })),
 
   /** ไฟล์ที่ไม่ใช่ JSON (CSV / GeoJSON) — ต้องแนบ token จึงใช้ลิงก์ตรงไม่ได้ */
   async portalFile(path) {

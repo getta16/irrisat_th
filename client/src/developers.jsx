@@ -78,9 +78,11 @@ const ENDPOINTS = [
   },
 ]
 
-function buildPath(ep, q) {
+/** owner = อีเมลที่ใส่เป็น ?owner= (ว่าง = ไม่ใส่) */
+function buildPath(ep, q, owner = '') {
   const path = ep.path.replace(':id', q.areaId ? encodeURIComponent(q.areaId) : ':id')
   const p = new URLSearchParams()
+  if (owner) p.set('owner', owner)
   if (ep.params.includes('geometry') && q.geometry) p.set('geometry', '1')
   if (ep.params.includes('range')) {
     if (q.start) p.set('start', q.start)
@@ -92,11 +94,27 @@ function buildPath(ep, q) {
     if (q.maxCloud !== '' && q.maxCloud !== null) p.set('maxCloud', String(q.maxCloud))
   }
   if (ep.params.includes('weather') && q.weather) p.set('weather', '1')
-  const qs = p.toString()
+  // อีเมลใน owner อ่านง่ายกว่าถ้าไม่แปลง @ เป็น %40 (ใน query ใช้ @ ตรง ๆ ได้)
+  const qs = p.toString().replace(/%40/g, '@')
   return qs ? `${path}?${qs}` : path
 }
 
 const withFormat = (path, format) => `${path}${path.includes('?') ? '&' : '?'}format=${format}`
+const withOwner = (path, owner) => (owner ? `${path}${path.includes('?') ? '&' : '?'}owner=${encodeURIComponent(owner).replace(/%40/g, '@')}` : path)
+
+/**
+ * ?owner= ที่ต้องใส่ตามชุดแปลงที่เลือก
+ *   api    — ใส่ใน URL ของ /api/v1 ที่ผู้ใช้คัดลอกไป (ไม่ใส่ = แปลงของ publicApiOwner)
+ *   portal — ใส่ตอนหน้าเว็บเรียก /api/portal (ไม่ใส่ = แปลงของบัญชีที่ล็อกอิน)
+ * บัญชีที่เป็น publicApiOwner เอง (หรือไม่ได้ล็อกอิน) มีชุดเดียว จึงไม่ต้องเลือก
+ */
+function ownersFor(info, source) {
+  const me = info?.email?.toLowerCase() || ''
+  const pub = info?.publicApiOwner || ''
+  if (!me || me === pub) return { api: '', portal: '', email: pub || me, single: true }
+  if (source === 'public') return { api: '', portal: pub, email: pub, single: false }
+  return { api: me, portal: '', email: me, single: false }
+}
 
 function copy(text, setCopied) {
   navigator.clipboard?.writeText(text).then(
@@ -143,23 +161,54 @@ function DevelopersPage() {
 
   const base = useMemo(() => publicApiBase(), [])
 
+  // แปลงชุดไหนที่จะดึง: 'mine' = ของบัญชีที่ล็อกอิน · 'public' = ของ publicApiOwner (ค่าเริ่มต้นของ API)
+  const [source, setSource] = useState('mine')
+  const owners = ownersFor(info, source)
+
   useEffect(() => {
     if (!authed) return
     let cancelled = false
     setLoadError(null)
-    Promise.all([api.portalInfo(), api.portal('/areas'), api.options().catch(() => null)])
-      .then(([i, list, opts]) => {
+    Promise.all([api.portalInfo(), api.options().catch(() => null)])
+      .then(([i, opts]) => {
         if (cancelled) return
         setInfo(i)
-        setAreas(list.areas)
         setCrops(Object.fromEntries((opts?.crops || []).map((c) => [c.id, c.label])))
-        setQuery((q) => (q.areaId || !list.areas.length ? q : { ...q, areaId: list.areas[0].id }))
       })
       .catch((err) => !cancelled && setLoadError(err))
     return () => {
       cancelled = true
     }
   }, [authed])
+
+  // โหลดรายการแปลงใหม่ทุกครั้งที่สลับชุด
+  useEffect(() => {
+    if (!authed || !info) return
+    let cancelled = false
+    setAreas(null)
+    api
+      .portal(withOwner('/areas', owners.portal))
+      .then((list) => {
+        if (cancelled) return
+        setAreas(list.areas)
+        setQuery((q) =>
+          list.areas.some((a) => a.id === q.areaId) ? q : { ...q, areaId: list.areas[0]?.id || '' }
+        )
+      })
+      .catch((err) => !cancelled && setLoadError(err))
+    return () => {
+      cancelled = true
+    }
+  }, [authed, !!info, owners.portal])
+
+  const toggleSharing = async (on) => {
+    try {
+      const r = await api.setSharing(on)
+      setInfo((i) => ({ ...i, shared: r.shared }))
+    } catch (err) {
+      setLoadError(err)
+    }
+  }
 
   const pickArea = (id, ep = 'ndvi') => {
     setQuery((q) => ({ ...q, areaId: id }))
@@ -210,7 +259,8 @@ function DevelopersPage() {
           <h1>API ข้อมูลแปลง</h1>
           <p>
             ดึงขอบเขตแปลง ค่า NDVI และค่าสัมประสิทธิ์พืช Kc จากดาวเทียม ไปใช้ต่อใน Postman, QGIS, Power BI, Excel
-            หรือ script ของคุณ ได้ทันทีโดยไม่ต้องใช้ API key — API ส่งเฉพาะแปลงของ {info?.publicApiOwner ?? 'gettiraput@gmail.com'}
+            หรือ script ของคุณ ได้ทันทีโดยไม่ต้องใช้ API key — เลือกได้ว่าจะดึงแปลงของ{' '}
+            {info?.publicApiOwner ?? 'gettiraput@gmail.com'} หรือแปลงของบัญชีคุณเอง
           </p>
         </section>
 
@@ -229,14 +279,31 @@ function DevelopersPage() {
               </div>
             )}
 
-            <Connection base={base} info={info} copied={copied} setCopied={setCopied} />
+            <Connection
+              base={base}
+              info={info}
+              owners={owners}
+              source={source}
+              setSource={setSource}
+              onToggleSharing={toggleSharing}
+              copied={copied}
+              setCopied={setCopied}
+            />
 
             <section className="card dev-card">
               <div className="dev-card-head">
-                <h2>แปลงของ {info?.email || auth.user?.email || 'คุณ'}</h2>
+                <h2>แปลงของ {owners.email || auth.user?.email || 'คุณ'}</h2>
                 {areas && <span className="dev-muted">{areas.length} แปลง</span>}
               </div>
-              <AreaTable areas={areas} crops={crops} base={base} copied={copied} setCopied={setCopied} onPick={pickArea} />
+              <AreaTable
+                areas={areas}
+                crops={crops}
+                base={base}
+                apiOwner={owners.api}
+                copied={copied}
+                setCopied={setCopied}
+                onPick={pickArea}
+              />
             </section>
 
             <Explorer
@@ -246,7 +313,8 @@ function DevelopersPage() {
               query={query}
               setQuery={setQuery}
               base={base}
-              info={info}
+              owners={owners}
+              notShared={!!owners.api && !info?.shared}
               copied={copied}
               setCopied={setCopied}
             />
@@ -261,8 +329,15 @@ function DevelopersPage() {
 
 // ── การเชื่อมต่อ ───────────────────────────────────────────────────────
 
-function Connection({ base, info, copied, setCopied }) {
+function Connection({ base, info, owners, source, setSource, onToggleSharing, copied, setCopied }) {
   const postman = `${import.meta.env.BASE_URL}postman/IRRISAT-THAI-API-v1.postman_collection.json`
+  const pub = info?.publicApiOwner ?? 'gettiraput@gmail.com'
+  const [busy, setBusy] = useState(false)
+  const toggle = async (on) => {
+    setBusy(true)
+    await onToggleSharing(on)
+    setBusy(false)
+  }
   return (
     <section className="card dev-card">
       <h2>การเชื่อมต่อ</h2>
@@ -275,7 +350,53 @@ function Connection({ base, info, copied, setCopied }) {
         <dt>ยืนยันตัวตน</dt>
         <dd>
           <span className="dev-badge ok">ไม่ต้องใช้ API key</span>
-          <span className="dev-muted"> ส่งเฉพาะแปลงของ {info?.publicApiOwner ?? 'gettiraput@gmail.com'}</span>
+        </dd>
+        <dt>แปลงที่ดึง</dt>
+        <dd>
+          {owners.single ? (
+            <span>
+              แปลงของ {owners.email} <span className="dev-muted">(ค่าเริ่มต้นของ API ไม่ต้องใส่ owner)</span>
+            </span>
+          ) : (
+            <>
+              <div className="dev-source">
+                <label className={`dev-check${source === 'mine' ? ' on' : ''}`}>
+                  <input type="radio" name="source" checked={source === 'mine'} onChange={() => setSource('mine')} />
+                  แปลงของฉัน ({info?.email})
+                </label>
+                <label className={`dev-check${source === 'public' ? ' on' : ''}`}>
+                  <input type="radio" name="source" checked={source === 'public'} onChange={() => setSource('public')} />
+                  แปลงของ {pub}
+                </label>
+              </div>
+              {source === 'mine' ? (
+                <div className="dev-share">
+                  {info?.shared ? (
+                    <>
+                      <span className="dev-badge ok">เปิดให้ดึงผ่าน API แล้ว</span>
+                      <span className="dev-muted">
+                        {' '}
+                        ใส่ <code>owner={info.email}</code> ใน URL — ใครรู้อีเมลนี้ก็ดึงแปลงของคุณได้
+                      </span>
+                      <button className="btn ghost sm" disabled={busy} onClick={() => toggle(false)}>
+                        ปิดการดึงผ่าน API
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="dev-badge warn">ยังไม่ได้เปิด</span>
+                      <span className="dev-muted"> URL ที่มี owner={info?.email} จะตอบ 403 จนกว่าจะกดเปิด </span>
+                      <button className="btn primary sm" disabled={busy} onClick={() => toggle(true)}>
+                        เปิดให้ดึงแปลงของฉันผ่าน API
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div className="dev-muted">ค่าเริ่มต้นของ API — ไม่ต้องใส่ owner ใน URL</div>
+              )}
+            </>
+          )}
         </dd>
         <dt>ข้อจำกัด</dt>
         <dd>
@@ -287,7 +408,7 @@ function Connection({ base, info, copied, setCopied }) {
           <a className="btn sm" href={postman} download>
             ⬇ ดาวน์โหลด Postman collection
           </a>
-          <span className="dev-muted"> Import แล้วกด Send ที่ “01 รายการแปลง” ก่อน</span>
+          <span className="dev-muted"> Import แล้วกด Send ที่ “01 รายการแปลง” ก่อน — ดึงแปลงของตัวเองให้ใส่อีเมลในตัวแปร owner</span>
         </dd>
       </dl>
     </section>
@@ -304,7 +425,7 @@ function CopyButton({ text, copied, setCopied, label = 'คัดลอก' }) {
 
 // ── ตารางแปลง ──────────────────────────────────────────────────────────
 
-function AreaTable({ areas, crops, base, copied, setCopied, onPick }) {
+function AreaTable({ areas, crops, base, apiOwner, copied, setCopied, onPick }) {
   if (!areas) {
     return (
       <div className="dev-muted dev-loading">
@@ -346,7 +467,7 @@ function AreaTable({ areas, crops, base, copied, setCopied, onPick }) {
                   รายวัน
                 </button>
                 <CopyButton
-                  text={`${base}/areas/${a.id}/timeseries?weather=1&format=csv`}
+                  text={`${base}${withOwner(`/areas/${a.id}/timeseries`, apiOwner)}&weather=1&format=csv`}
                   copied={copied}
                   setCopied={setCopied}
                   label="URL CSV"
@@ -378,11 +499,12 @@ function codeFor(tab, url) {
   return `curl "${url}"`
 }
 
-function Explorer({ areas, endpointId, setEndpointId, query, setQuery, base, info, copied, setCopied }) {
+function Explorer({ areas, endpointId, setEndpointId, query, setQuery, base, owners, notShared, copied, setCopied }) {
   const ep = ENDPOINTS.find((e) => e.id === endpointId)
   const needsArea = ep.path.includes(':id')
-  const path = buildPath(ep, query)
-  const url = `${base}${path}`
+  // หน้าเว็บเรียกผ่าน /api/portal ส่วน URL ที่แสดงให้คัดลอกเป็นของ /api/v1 — owner ต่างกัน
+  const path = buildPath(ep, query, owners.portal)
+  const url = `${base}${buildPath(ep, query, owners.api)}`
 
   const [codeTab, setCodeTab] = useState('curl')
   const [result, setResult] = useState(null)
@@ -429,7 +551,7 @@ function Explorer({ areas, endpointId, setEndpointId, query, setQuery, base, inf
       <h2>ทดลองเรียก API</h2>
       <p className="dev-muted">
         เลือกเส้นทางและพารามิเตอร์ แล้วกด “เรียกดูข้อมูลจริง” — ผลที่ได้เหมือนกับที่ Postman / script ได้รับ
-        เพียงแต่หน้านี้แสดงแปลงของบัญชี Google ที่ลงชื่อเข้าใช้
+        จากแปลงชุดที่เลือกไว้ในส่วนการเชื่อมต่อ
       </p>
 
       <div className="dev-endpoints">
@@ -518,6 +640,11 @@ function Explorer({ areas, endpointId, setEndpointId, query, setQuery, base, inf
         <code>{url}</code>
         <CopyButton text={url} copied={copied} setCopied={setCopied} label="คัดลอก URL" />
       </div>
+      {notShared && (
+        <div className="note warn">
+          URL นี้ยังใช้นอกหน้าเว็บไม่ได้ (ตอบ 403) — กด “เปิดให้ดึงแปลงของฉันผ่าน API” ในส่วนการเชื่อมต่อก่อน
+        </div>
+      )}
 
       <div className="dev-code">
         <div className="dev-code-tabs">
@@ -700,6 +827,10 @@ function Reference() {
       <h3>พารามิเตอร์</h3>
       <ul className="dev-list">
         <li>
+          <code>owner</code> — อีเมลเจ้าของแปลง ใช้ได้ทุกเส้นทาง ไม่ใส่ = แปลงของ gettiraput@gmail.com ·
+          อีเมลอื่นใช้ได้เมื่อเจ้าของกดเปิดให้ดึงผ่าน API แล้วเท่านั้น
+        </li>
+        <li>
           <code>start</code>, <code>end</code> — รูปแบบ <code>YYYY-MM-DD</code> ไม่ใส่ = 180 วันย้อนหลัง
         </li>
         <li>
@@ -735,7 +866,8 @@ function Reference() {
       <h3>รหัสตอบกลับ</h3>
       <ul className="dev-list">
         <li>
-          <code>400</code> พารามิเตอร์ผิด · <code>404</code> ไม่พบแปลง (หรือไม่ใช่แปลงที่ API นี้เปิดให้ดึง)
+          <code>400</code> พารามิเตอร์ผิด · <code>403</code> อีเมลใน owner ยังไม่ได้เปิดให้ดึงผ่าน API ·{' '}
+          <code>404</code> ไม่พบแปลง (หรือไม่ใช่แปลงของ owner นั้น)
         </li>
         <li>
           <code>429</code> เรียกเกินโควตา ดู header <code>Retry-After</code> · <code>502</code> / <code>503</code> Earth Engine หรือ NASA POWER มีปัญหา

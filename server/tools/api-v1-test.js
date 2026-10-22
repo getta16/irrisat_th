@@ -37,6 +37,12 @@ async function main() {
   check('GET /areas', list.status === 200 && Array.isArray(list.body.areas), `${list.body.count} แปลงของ ${list.body.owner}`)
   check(`เห็นเฉพาะแปลงของ ${PUBLIC_API_OWNER}`, list.body.owner === PUBLIC_API_OWNER)
   check('ส่งคีย์มั่ว ๆ มาก็ไม่เปลี่ยนผล', (await get('/areas', { 'x-api-key': 'x'.repeat(32) })).body.count === list.body.count)
+  check('owner ว่าง = ค่าเริ่มต้น', (await get('/areas?owner=')).body.count === list.body.count)
+  check(`owner=${PUBLIC_API_OWNER} = ค่าเริ่มต้น`, (await get(`/areas?owner=${PUBLIC_API_OWNER}`)).body.count === list.body.count)
+  const stranger = await get('/areas?owner=nobody-opted-in@example.com')
+  check('owner ที่ยังไม่เปิด → 403', stranger.status === 403, stranger.body?.error)
+  const strangerNdvi = await get(`/areas/${list.body.areas[0]?.id}/ndvi?owner=nobody-opted-in@example.com`)
+  check('owner ที่ยังไม่เปิด ดึงแปลงของค่าเริ่มต้นไม่ได้', strangerNdvi.status === 403)
   check('ไม่แนบรูปทรงถ้าไม่ขอ', list.body.areas.every((a) => !a.geometry))
   check('ไม่มี CORS บน v1', !list.headers.get('access-control-allow-origin'))
 

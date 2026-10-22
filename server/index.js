@@ -25,7 +25,8 @@ import importRouter from './routes/import.js'
 import fieldsRouter from './routes/fields.js'
 import analysisRouter from './routes/analysis.js'
 import publicApiRouter from './routes/publicApi.js'
-import { publicApiAccess } from './services/publicAccess.js'
+import { publicApiAccess, requestedOwner } from './services/publicAccess.js'
+import { isShared, setShared } from './services/apiSharing.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -44,7 +45,8 @@ app.get('/api/status', (_req, res) => {
 // ต้องอยู่ก่อน requireAuth เสมอ — ตอนอยู่หน้าล็อกอินยังไม่มี token จะเรียกเส้นทางนี้
 app.use('/api/auth', authRouter)
 
-// API ภายนอกไม่ต้องล็อกอินและไม่ต้องใช้คีย์ เห็นเฉพาะแปลงของ PUBLIC_API_OWNER — จึงต้องอยู่ก่อน requireAuth เช่นกัน
+// API ภายนอกไม่ต้องล็อกอินและไม่ต้องใช้คีย์ — จึงต้องอยู่ก่อน requireAuth เช่นกัน
+// ค่าเริ่มต้นเห็นแปลงของ PUBLIC_API_OWNER หรือ ?owner=<อีเมล> ที่เจ้าของกดเปิดไว้
 app.use('/api/v1', publicApiAccess, publicApiRouter)
 
 // ข้อมูลแปลงและผลวิเคราะห์ต้องลงชื่อเข้าใช้ก่อน (เมื่อตั้ง GOOGLE_CLIENT_ID ไว้)
@@ -52,21 +54,40 @@ app.use('/api/import', requireAuth, importRouter)
 app.use('/api/fields', requireAuth, fieldsRouter)
 app.use('/api/analysis', requireAuth, analysisRouter)
 
-// หน้าเว็บ "API ข้อมูลแปลง" — ให้ผู้ที่ล็อกอินแล้วลองเรียก API v1 กับแปลงของตัวเองได้
+// หน้าเว็บ "API ข้อมูลแปลง" — ให้ผู้ที่ล็อกอินแล้วลองเรียก API v1 ได้
 // (ใช้ token ของ Google คำตอบเหมือน /api/v1 ทุกอย่าง)
-app.get('/api/portal/info', requireAuth, (req, res) => {
-  res.json({
-    email: req.user?.email ?? null,
-    publicApiOwner: PUBLIC_API_OWNER,
-    rateLimitPerMin: API_RATE_PER_MIN,
-    maxRangeDays: API_MAX_RANGE_DAYS,
-  })
+app.get('/api/portal/info', requireAuth, async (req, res, next) => {
+  try {
+    const email = req.user?.email ?? null
+    res.json({
+      email,
+      publicApiOwner: PUBLIC_API_OWNER,
+      // แปลงของบัญชีนี้ดึงผ่าน /api/v1?owner= ได้หรือยัง
+      shared: email ? await isShared(email) : false,
+      rateLimitPerMin: API_RATE_PER_MIN,
+      maxRangeDays: API_MAX_RANGE_DAYS,
+    })
+  } catch (err) {
+    next(err)
+  }
+})
+// เจ้าของเปิด / ปิดให้ดึงแปลงของตัวเองผ่าน /api/v1?owner=<อีเมล>
+app.put('/api/portal/sharing', requireAuth, async (req, res, next) => {
+  const email = req.user?.email?.toLowerCase()
+  if (!email) return res.status(400).json({ error: 'ต้องลงชื่อเข้าใช้ด้วย Google ก่อน' })
+  if (email === PUBLIC_API_OWNER) return res.json({ shared: true }) // ค่าเริ่มต้นของ API ปิดไม่ได้
+  try {
+    res.json({ shared: await setShared(email, !!req.body?.shared) })
+  } catch (err) {
+    next(err)
+  }
 })
 app.use(
   '/api/portal',
   requireAuth,
   (req, _res, next) => {
-    req.apiOwner = ownerOf(req)
+    // หน้าเว็บเลือกดูได้สองชุด: แปลงของตัวเอง (ค่าเริ่มต้น) หรือแปลงของ PUBLIC_API_OWNER (?owner=)
+    req.apiOwner = requestedOwner(req) === PUBLIC_API_OWNER ? { id: null, email: PUBLIC_API_OWNER } : ownerOf(req)
     next()
   },
   publicApiRouter
@@ -114,7 +135,7 @@ app.listen(PORT, () => {
       : '  ล็อกอิน Google  →  ปิดอยู่ — เห็นแปลงทั้งหมดรวมกัน (ตั้ง GOOGLE_CLIENT_ID ใน .env เพื่อเปิด)'
   )
   console.log(
-    `  API ภายนอก      →  /api/v1 เปิดใช้งาน ไม่ต้องใช้คีย์ (แปลงของ ${PUBLIC_API_OWNER})`
+    `  API ภายนอก      →  /api/v1 เปิดใช้งาน ไม่ต้องใช้คีย์ (ค่าเริ่มต้นแปลงของ ${PUBLIC_API_OWNER} · ?owner= เฉพาะอีเมลที่เปิดไว้)`
   )
   initEarthEngine().then(() => {
     const s = geeStatus()

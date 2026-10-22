@@ -1,6 +1,6 @@
 /**
  * API ภายนอก (อ่านอย่างเดียว) — ข้อมูลแปลง + NDVI + Kc ให้ script / QGIS / Power BI ดึงไปใช้
- * ไม่ต้องใช้คีย์ (ดู services/publicAccess.js) และเห็นเฉพาะแปลงของ PUBLIC_API_OWNER
+ * ไม่ต้องใช้คีย์ — เห็นแปลงของ PUBLIC_API_OWNER หรือของ ?owner= ที่เจ้าของเปิดไว้ (ดู services/publicAccess.js)
  *
  *   GET /api/v1/areas                  รายการแปลง (?geometry=1 แนบรูปทรงด้วย)
  *   GET /api/v1/areas.geojson          รายการแปลงเป็น FeatureCollection
