@@ -3,7 +3,6 @@
  *
  * แสดงแปลงของบัญชีที่ล็อกอินอยู่ พร้อม URL ของ /api/v1 ที่เอาไปใช้ต่อใน Postman / QGIS / Power BI / script
  * และให้กดดูคำตอบจริงได้ทันที — ฝั่งหน้าเว็บเรียกผ่าน /api/portal ด้วย token Google
- * จึงไม่ต้องเอา API key มาใส่ในเบราว์เซอร์ (คีย์ใช้นอกเว็บเท่านั้น)
  */
 import React, { useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -211,7 +210,7 @@ function DevelopersPage() {
           <h1>API ข้อมูลแปลง</h1>
           <p>
             ดึงขอบเขตแปลง ค่า NDVI และค่าสัมประสิทธิ์พืช Kc จากดาวเทียม ไปใช้ต่อใน Postman, QGIS, Power BI, Excel
-            หรือ script ของคุณ โดยยืนยันตัวตนด้วย API key ที่ผูกกับอีเมล — แต่ละคีย์เห็นเฉพาะแปลงของอีเมลนั้น
+            หรือ script ของคุณ ได้ทันทีโดยไม่ต้องใช้ API key — API ส่งเฉพาะแปลงของ {info?.publicApiOwner ?? 'gettiraput@gmail.com'}
           </p>
         </section>
 
@@ -430,7 +429,7 @@ function Explorer({ areas, endpointId, setEndpointId, query, setQuery, base, inf
       <h2>ทดลองเรียก API</h2>
       <p className="dev-muted">
         เลือกเส้นทางและพารามิเตอร์ แล้วกด “เรียกดูข้อมูลจริง” — ผลที่ได้เหมือนกับที่ Postman / script ได้รับ
-        เพียงแต่หน้านี้ใช้บัญชี Google ที่ลงชื่อเข้าใช้แทนคีย์
+        เพียงแต่หน้านี้แสดงแปลงของบัญชี Google ที่ลงชื่อเข้าใช้
       </p>
 
       <div className="dev-endpoints">
@@ -736,7 +735,7 @@ function Reference() {
       <h3>รหัสตอบกลับ</h3>
       <ul className="dev-list">
         <li>
-          <code>400</code> พารามิเตอร์ผิด · <code>401</code> ไม่มีคีย์หรือคีย์ผิด · <code>404</code> ไม่พบแปลง (หรือไม่ใช่แปลงของคีย์นี้)
+          <code>400</code> พารามิเตอร์ผิด · <code>404</code> ไม่พบแปลง (หรือไม่ใช่แปลงที่ API นี้เปิดให้ดึง)
         </li>
         <li>
           <code>429</code> เรียกเกินโควตา ดู header <code>Retry-After</code> · <code>502</code> / <code>503</code> Earth Engine หรือ NASA POWER มีปัญหา
