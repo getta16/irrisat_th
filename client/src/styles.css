@@ -745,6 +745,43 @@ select {
   border-color: transparent;
 }
 
+.field-item .field-eye {
+  flex: none;
+  filter: grayscale(1);
+}
+
+/* แปลงที่ซ่อนจากแผนที่: ยังอยู่ในรายการ แต่จางลงให้เห็นว่าไม่ได้แสดง */
+.field-item .field-eye.off {
+  opacity: 0.35;
+}
+
+.field-item.is-hidden .meta,
+.field-item.is-hidden .field-swatch {
+  opacity: 0.45;
+}
+
+/* ใช้ fieldset แค่เพื่อ disabled ทั้งฟอร์มทีเดียว ไม่ให้มีกรอบของเบราว์เซอร์ */
+.plain-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.field-group-title {
+  margin-top: 16px;
+  margin-bottom: 4px;
+}
+
+.field-group-title .shared-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
 .field-item .name {
   display: block;
   font-weight: 500;

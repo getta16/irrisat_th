@@ -3,7 +3,8 @@ import { normalizeToFields } from '../services/normalize.js'
 import { ownerOf } from '../services/auth.js'
 import {
   listFields,
-  getField,
+  listVisibleFields,
+  getVisibleField,
   createFields,
   updateField,
   deleteField,
@@ -16,12 +17,13 @@ const router = Router()
 const isTrue = (v) => v === true || v === 'true' || v === '1' || v === 1
 
 // ทุกเส้นทางในไฟล์นี้ส่ง ownerOf(req) ให้ store เสมอ เพื่อไม่ให้เห็นหรือแก้แปลงของคนอื่น
+// ยกเว้นแปลงของ PUBLIC_API_OWNER ที่ทุกคนเห็นได้ (readOnly) — การแก้/ลบยังจำกัดเฉพาะเจ้าของ
 router.get('/', (req, res) => {
-  res.json({ fields: listFields(ownerOf(req)) })
+  res.json({ fields: listVisibleFields(ownerOf(req)) })
 })
 
 router.get('/:id', (req, res) => {
-  const field = getField(req.params.id, ownerOf(req))
+  const field = getVisibleField(req.params.id, ownerOf(req))
   if (!field) return res.status(404).json({ error: 'ไม่พบแปลงนี้' })
   res.json({ field })
 })

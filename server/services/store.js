@@ -19,7 +19,7 @@
  */
 import fs from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { FIELDS_FILE, GCS_BUCKET, GCS_FIELDS_OBJECT, LEGACY_OWNER_EMAIL } from '../config.js'
+import { FIELDS_FILE, GCS_BUCKET, GCS_FIELDS_OBJECT, LEGACY_OWNER_EMAIL, PUBLIC_API_OWNER } from '../config.js'
 
 let cache = []
 let loaded = false
@@ -148,6 +148,22 @@ export const listFields = (owner) => readAll().filter((f) => owns(f, owner))
 
 /** คืน null ทั้งกรณีไม่มีแปลงนี้และกรณีเป็นของคนอื่น — จะได้ไม่บอกใบ้ว่ามีแปลงนั้นอยู่ */
 export const getField = (id, owner) => readAll().find((f) => f.id === id && owns(f, owner)) || null
+
+/** แปลงของ PUBLIC_API_OWNER — ทุกคนที่ล็อกอินเปิดดูและวิเคราะห์ได้ แต่แก้หรือลบได้เฉพาะเจ้าของ */
+const isPublic = (field) => !!PUBLIC_API_OWNER && field.ownerEmail?.toLowerCase() === PUBLIC_API_OWNER
+
+/** แปลงของคนอื่นที่เปิดให้ดู — ติด readOnly ให้หน้าเว็บรู้ และตัด Google sub ของเจ้าของออก */
+const asReadOnly = ({ ownerId: _id, ...field }) => ({ ...field, readOnly: true })
+
+const viewAs = (field, owner) => (owns(field, owner) ? field : isPublic(field) ? asReadOnly(field) : null)
+
+/** สำหรับหน้าเว็บ: แปลงของตัวเอง + แปลงของ PUBLIC_API_OWNER (อ่านอย่างเดียว) */
+export const listVisibleFields = (owner) => readAll().map((f) => viewAs(f, owner)).filter(Boolean)
+
+export function getVisibleField(id, owner) {
+  const field = readAll().find((f) => f.id === id)
+  return field ? viewAs(field, owner) : null
+}
 
 /**
  * @param {Array} items แปลงที่ผ่าน normalizeToFields มาแล้ว

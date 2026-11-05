@@ -38,6 +38,8 @@ export default function MapView({
   overlay,
   overlayOpacity,
   fieldOpacity,
+  hiddenIds = [],
+  showFields = true,
   fitToken,
 }) {
   const holder = useRef(null)
@@ -156,8 +158,11 @@ export default function MapView({
     // ผู้ใช้ปรับความทึบได้เอง (0 = เห็นแต่เส้นขอบ) แปลงที่ไม่ได้เลือกจางกว่าเสมอ
     // เส้นขอบคงความทึบเต็มไว้ เพื่อให้ยังหาแปลงเจอแม้ตั้งพื้นสีไว้ที่ 0
     const fill = Math.min(Math.max(fieldOpacity ?? 0.22, 0), 1)
+    const hidden = new Set(hiddenIds)
 
+    // วนจาก fields ทั้งหมด (ไม่กรองก่อน) เพื่อให้สีของแต่ละแปลงตรงกับในรายการเสมอ แม้ซ่อนบางแปลงไว้
     fields.forEach((field, i) => {
+      if (hidden.has(field.id)) return
       const color = colorFor(i)
       const active = field.id === selectedId
       const layer = L.geoJSON(
@@ -177,7 +182,16 @@ export default function MapView({
       layer.on('click', () => handlers.current.onSelect?.(field.id))
       group.addLayer(layer)
     })
-  }, [fields, selectedId, fieldOpacity])
+  }, [fields, selectedId, fieldOpacity, hiddenIds])
+
+  // สวิตช์ซ่อน/แสดงพื้นที่แปลงทั้งชั้น — ถอดทั้งกลุ่มออกจากแผนที่ ไม่ต้องสร้างรูปแปลงใหม่
+  useEffect(() => {
+    const m = map.current
+    const group = fieldLayer.current
+    if (!m || !group) return
+    if (showFields && !m.hasLayer(group)) group.addTo(m)
+    if (!showFields && m.hasLayer(group)) m.removeLayer(group)
+  }, [showFields])
 
   // แปลงที่เพิ่งนำเข้า ยังไม่ได้บันทึก
   useEffect(() => {
