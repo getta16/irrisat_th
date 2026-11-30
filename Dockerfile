@@ -15,8 +15,12 @@ COPY client/package.json client/package-lock.json ./
 RUN npm ci
 
 COPY client/ ./
-# ไม่ตั้ง VITE_BASE และ VITE_API_BASE โดยเจตนา — ปล่อยให้ base เป็น '/'
-# และ client/src/api.js จะ fallback ไปที่ '/api' บนโดเมนเดียวกันเอง
+# ค่าเริ่มต้นว่างไว้ — base เป็น '/' และ client/src/api.js fallback ไปที่ '/api' เอง (Cloud Run)
+# ถ้าแอปอยู่ใต้ path ย่อย เช่น https://iwasam.com/irrisat-thai/ ให้ส่ง
+#   --build-arg VITE_BASE=/irrisat-thai/ --build-arg VITE_API_BASE=/irrisat-thai/api
+ARG VITE_BASE=/
+ARG VITE_API_BASE=
+ENV VITE_BASE=$VITE_BASE VITE_API_BASE=$VITE_API_BASE
 RUN npm run build
 
 # ── ขั้นที่ 2: อิมเมจที่เอาไปรันจริง ───────────────────────────────────
