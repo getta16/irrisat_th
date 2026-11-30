@@ -13,3 +13,6 @@ server/data/
 
 # การตั้งค่าเฉพาะเครื่อง
 .claude/settings.local.json
+
+# ชุดไฟล์ส่งแอดมิน (มีข้อมูลแปลงและคีย์)
+upload-to-server/

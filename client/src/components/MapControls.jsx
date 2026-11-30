@@ -20,6 +20,8 @@ export default function MapControls({
   overlayLoading,
   fieldOpacity,
   setFieldOpacity,
+  showFields = true,
+  setShowFields,
   disabled,
 }) {
   const palette = layer === 'kc' ? KC_PALETTE : NDVI_PALETTE
@@ -36,7 +38,12 @@ export default function MapControls({
           ))}
         </div>
 
-        <div className="slider-row">
+        <label className="check-row" style={{ marginTop: 0, marginBottom: 6 }}>
+          <input type="checkbox" checked={showFields} onChange={(e) => setShowFields?.(e.target.checked)} />
+          แสดงพื้นที่แปลงบนแผนที่
+        </label>
+
+        <div className="slider-row" style={showFields ? undefined : { opacity: 0.45 }}>
           <label htmlFor="field-opacity">
             ความทึบสีแปลง
             <span className="slider-value">{Math.round(fieldOpacity * 100)}%</span>
@@ -49,6 +56,7 @@ export default function MapControls({
             step="0.02"
             value={fieldOpacity}
             onChange={(e) => setFieldOpacity(Number(e.target.value))}
+            disabled={!showFields}
             title="ลากไปทางซ้ายจนสุดเพื่อให้เหลือแต่เส้นขอบแปลง"
           />
         </div>

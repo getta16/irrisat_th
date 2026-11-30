@@ -56,3 +56,15 @@ export const AUTH_ENABLED = Boolean(GOOGLE_CLIENT_ID)
 // แต่ละคนเห็นเฉพาะแปลงของตัวเอง แต่แปลงที่บันทึกไว้ก่อนเปิดใช้การล็อกอินยังไม่มีเจ้าของ
 // ตั้งอีเมลไว้ตรงนี้เพื่อโอนแปลงเก่าทั้งหมดให้บัญชีนั้นครั้งเดียวตอนเริ่มระบบ
 export const LEGACY_OWNER_EMAIL = (process.env.LEGACY_OWNER_EMAIL || '').trim().toLowerCase()
+
+// ── API ภายนอก (/api/v1) ────────────────────────────────────────────────
+// ให้ script / QGIS / Power BI ดึงข้อมูลแปลง + NDVI + Kc ได้โดยไม่ต้องล็อกอินและไม่ต้องใช้คีย์
+// ส่งเฉพาะแปลงของอีเมลนี้เท่านั้น — แปลงของบัญชีอื่นไม่มีทางหลุดออกทาง API นี้
+export const PUBLIC_API_OWNER = (process.env.PUBLIC_API_OWNER || 'gettiraput@gmail.com').trim().toLowerCase()
+
+// จำนวนคำขอต่อนาทีต่อ IP
+export const API_RATE_PER_MIN = Number(process.env.API_RATE_PER_MIN || 60)
+
+// ช่วงวันที่ยาวที่สุดที่ขอได้ต่อครั้ง (ทั้งหน้าเว็บและ API) — ค่าเริ่มต้น 4,020 วัน = ย้อนหลังได้ถึง 1 ม.ค. ของ 10 ปีก่อน
+// ช่วงยาวถูกแบ่งส่ง Earth Engine ทีละปี (services/ndvi.js) จึงไม่หมดเวลา แต่ครั้งแรกรอนานขึ้นตามจำนวนปี
+export const API_MAX_RANGE_DAYS = Number(process.env.API_MAX_RANGE_DAYS || 4020)

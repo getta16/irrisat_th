@@ -1,41 +1,18 @@
 import { Router } from 'express'
-import { getField } from '../services/store.js'
+import { getVisibleField } from '../services/store.js'
 import { ownerOf } from '../services/auth.js'
-import { getNdviSeries, getNdviTiles, geeStatus, initEarthEngine, COLLECTIONS } from '../services/gee.js'
+import { getNdviTiles, geeStatus, COLLECTIONS } from '../services/gee.js'
+import { getUsableNdvi } from '../services/ndvi.js'
+import { cached, geomKey } from '../services/cache.js'
+import { resolveRange } from '../services/range.js'
 import { getDailyWeather } from '../services/weather.js'
 import { runWaterBalance, demoNdviSeries, SOIL_TYPES, CROPS } from '../services/irrigation.js'
-import { ALLOW_DEMO } from '../config.js'
+import { ALLOW_DEMO, API_MAX_RANGE_DAYS } from '../config.js'
 
 const router = Router()
 
-// แคชในหน่วยความจำ — GEE กับ NASA POWER ตอบช้าและมีโควตา จึงไม่ควรเรียกซ้ำถี่ ๆ
-const cache = new Map()
-const TTL_MS = 30 * 60 * 1000
-
-function cached(key, producer) {
-  const hit = cache.get(key)
-  if (hit && Date.now() - hit.at < TTL_MS) return hit.value
-  const value = producer().catch((err) => {
-    cache.delete(key)
-    throw err
-  })
-  cache.set(key, { at: Date.now(), value })
-  if (cache.size > 200) cache.delete(cache.keys().next().value)
-  return value
-}
-
-const iso = (d) => d.toISOString().slice(0, 10)
-const shiftDays = (n) => iso(new Date(Date.now() + n * 86400000))
-
-/** NASA POWER มีข้อมูลช้ากว่าปัจจุบันไม่กี่วัน จึงต้องถอยวันสิ้นสุดให้ */
-const WEATHER_LAG_DAYS = 3
-
-function resolveRange(query) {
-  const end = query.end || shiftDays(-WEATHER_LAG_DAYS)
-  const start = query.start || iso(new Date(Date.parse(`${end}T00:00:00Z`) - 180 * 86400000))
-  if (Date.parse(start) > Date.parse(end)) throw new Error('วันเริ่มต้นต้องมาก่อนวันสิ้นสุด')
-  return { start, end }
-}
+/** ชั้นแผนที่ใช้ภาพย้อนหลังไม่เกินนี้จากวันสิ้นสุด */
+const TILE_MAX_DAYS = 180
 
 router.get('/options', (_req, res) => {
   res.json({
@@ -59,7 +36,7 @@ router.post('/', async (req, res) => {
     let irrigations = body.irrigations || []
 
     if (body.fieldId) {
-      const field = getField(body.fieldId, ownerOf(req))
+      const field = getVisibleField(body.fieldId, ownerOf(req))
       if (!field) return res.status(404).json({ error: 'ไม่พบแปลงนี้' })
       geometry = field.geometry
       centroid = field.centroid
@@ -71,11 +48,9 @@ router.post('/', async (req, res) => {
     if (!geometry) return res.status(400).json({ error: 'ต้องระบุ fieldId หรือ geometry' })
     if (!centroid) return res.status(400).json({ error: 'ต้องระบุจุดศูนย์กลางของแปลง (centroid)' })
 
-    const { start, end } = resolveRange(body)
+    const { start, end } = resolveRange(body, { maxDays: API_MAX_RANGE_DAYS })
     const collection = settings.collection || body.collection || 'S2'
     const maxCloud = Number(body.maxCloud ?? settings.maxCloud ?? 60)
-
-    const geomKey = JSON.stringify(geometry).slice(0, 400)
 
     // ── NDVI ────────────────────────────────────────────────────────
     let ndviSeries = []
@@ -84,13 +59,7 @@ router.post('/', async (req, res) => {
     let ndviError = null
 
     try {
-      await initEarthEngine()
-      ndviSeries = await cached(`ndvi|${collection}|${start}|${end}|${maxCloud}|${geomKey}`, () =>
-        getNdviSeries({ geometry, start, end, collection, maxCloud })
-      )
-      // ภาพที่มองเห็นแปลงน้อยกว่า 40% ถือว่าเชื่อถือไม่ได้ (เมฆบังเกือบหมด)
-      const usable = ndviSeries.filter((d) => d.coverage >= 0.4)
-      if (usable.length) ndviSeries = usable
+      ndviSeries = await getUsableNdvi({ geometry, start, end, collection, maxCloud })
     } catch (err) {
       if (!ALLOW_DEMO) {
         return res.status(502).json({ error: 'ดึงข้อมูล NDVI จาก Earth Engine ไม่สำเร็จ', detail: err.message })
@@ -149,20 +118,25 @@ router.post('/tiles', async (req, res) => {
     const body = req.body || {}
     let geometry = body.geometry
     if (body.fieldId) {
-      const field = getField(body.fieldId, ownerOf(req))
+      const field = getVisibleField(body.fieldId, ownerOf(req))
       if (!field) return res.status(404).json({ error: 'ไม่พบแปลงนี้' })
       geometry = field.geometry
     }
     if (!geometry) return res.status(400).json({ error: 'ต้องระบุ fieldId หรือ geometry' })
 
-    const { start, end } = resolveRange(body)
+    const range = resolveRange(body, { maxDays: API_MAX_RANGE_DAYS })
+    // ภาพบนแผนที่เป็นค่ามัธยฐานของช่วง — ถ้าช่วงยาวหลายปีจะได้ภาพเฉลี่ยที่ไม่บอกสภาพแปลงตอนนี้
+    // และ EE ต้องรวมภาพหลายร้อยภาพ จึงใช้แค่ TILE_MAX_DAYS วันสุดท้ายของช่วง
+    const end = range.end
+    const earliest = new Date(Date.parse(end) - TILE_MAX_DAYS * 86400000).toISOString().slice(0, 10)
+    const start = range.start > earliest ? range.start : earliest
     const layer = body.layer || 'ndvi'
     const collection = body.collection || 'S2'
     const maxCloud = Number(body.maxCloud ?? 60)
 
-    const key = `tiles|${layer}|${collection}|${start}|${end}|${maxCloud}|${JSON.stringify(geometry).slice(0, 400)}`
+    const key = `tiles|${layer}|${collection}|${start}|${end}|${maxCloud}|${geomKey(geometry)}`
     const tiles = await cached(key, () => getNdviTiles({ geometry, start, end, collection, maxCloud, layer }))
-    res.json(tiles)
+    res.json({ ...tiles, start, end })
   } catch (err) {
     const detail = String(err?.message || err)
     const status = geeStatus()

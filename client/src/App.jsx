@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api.js'
-import { isoDate, shiftDays } from './utils.js'
+import { isoDate, shiftDays, historyMinDate } from './utils.js'
 import { useAuth } from './useAuth.js'
 import { loadPref, savePref } from './prefs.js'
 
@@ -42,6 +42,13 @@ export default function App() {
   // ค่าที่ผู้ใช้ปรับเองแล้วควรจำไว้ให้ครั้งหน้า
   const [sidebarOpen, setSidebarOpen] = useState(() => loadPref('sidebarOpen', true))
   const [fieldOpacity, setFieldOpacity] = useState(() => loadPref('fieldOpacity', 0.22))
+  // สวิตช์ซ่อนพื้นที่แปลงทั้งหมดบนแผนที่ชั่วคราว (เช่น อยากดูภาพดาวเทียม/ชั้นข้อมูลใต้แปลงชัด ๆ)
+  const [showFields, setShowFields] = useState(() => loadPref('showFields', true) !== false)
+  // แปลงที่ผู้ใช้กดซ่อนไว้จากแผนที่ — จำไว้ในเบราว์เซอร์นี้ ไม่กระทบคนอื่น
+  const [hiddenIds, setHiddenIds] = useState(() => {
+    const saved = loadPref('hiddenFields', [])
+    return Array.isArray(saved) ? saved : []
+  })
 
   const [basemap, setBasemap] = useState('satellite')
   const [layer, setLayer] = useState('none')
@@ -62,9 +69,23 @@ export default function App() {
   }, [])
 
   const selected = fields.find((f) => f.id === selectedId) || null
+  // แปลงของ gettiraput ที่ทุกคนเห็นได้ติด readOnly มา — ลบทั้งหมด / นำเข้าแทนที่ ต้องไม่แตะชุดนั้น
+  const ownCount = fields.filter((f) => !f.readOnly).length
 
   useEffect(() => savePref('sidebarOpen', sidebarOpen), [sidebarOpen])
   useEffect(() => savePref('fieldOpacity', fieldOpacity), [fieldOpacity])
+  useEffect(() => savePref('hiddenFields', hiddenIds), [hiddenIds])
+  useEffect(() => savePref('showFields', showFields), [showFields])
+
+  /** ถ้าทุกแปลงใน ids ซ่อนอยู่ = แสดงทั้งชุด ไม่อย่างนั้นซ่อนทั้งชุด (ใช้ทั้งปุ่มรายแปลงและปุ่มรายกลุ่ม) */
+  const toggleHidden = useCallback((ids) => {
+    setHiddenIds((prev) => {
+      const set = new Set(prev)
+      const allHidden = ids.every((id) => set.has(id))
+      ids.forEach((id) => (allHidden ? set.delete(id) : set.add(id)))
+      return [...set]
+    })
+  }, [])
 
   // สถานะ Earth Engine — เซิร์ฟเวอร์ต้องใช้เวลายืนยันตัวตนสักครู่หลังเพิ่งสตาร์ต
   // และหน้าเว็บมักถูกเปิดขึ้นก่อนที่ API จะพร้อมรับคำขอด้วยซ้ำ ถ้าถามครั้งเดียว
@@ -103,7 +124,7 @@ export default function App() {
       .then((res) => {
         setFields(res.fields)
         if (res.fields.length) {
-          setSelectedId(res.fields[0].id)
+          setSelectedId((res.fields.find((f) => !f.readOnly) || res.fields[0]).id)
           setFitToken((t) => t + 1)
         }
       })
@@ -183,7 +204,7 @@ export default function App() {
 
   /** หลังบันทึกแปลงชุดใหม่: เลือกแปลงแรก + ซูมไปหา แล้ว useEffect จะสั่งวิเคราะห์เอง */
   const adoptFields = useCallback((created, { replaced = 0 } = {}) => {
-    setFields((prev) => (replaced ? created : [...prev, ...created]))
+    setFields((prev) => (replaced ? [...prev.filter((f) => f.readOnly), ...created] : [...prev, ...created]))
     setSelectedId(created[0].id)
     setFitToken((t) => t + 1)
   }, [])
@@ -213,14 +234,15 @@ export default function App() {
   }
 
   async function handleDeleteAll() {
-    if (!fields.length) return
-    if (!confirm(`ลบแปลงของคุณทั้งหมด ${fields.length} แปลงทิ้ง?`)) return
+    if (!ownCount) return
+    if (!confirm(`ลบแปลงของคุณทั้งหมด ${ownCount} แปลงทิ้ง?`)) return
     setDeleting(true)
     try {
       const res = await api.deleteAllFields()
-      setFields([])
-      setSelectedId(null)
-      notify(`ลบแปลงของคุณทั้งหมด ${res?.removed ?? fields.length} แปลงแล้ว`)
+      const kept = fields.filter((f) => f.readOnly)
+      setFields(kept)
+      setSelectedId(kept[0]?.id ?? null)
+      notify(`ลบแปลงของคุณทั้งหมด ${res?.removed ?? ownCount} แปลงแล้ว`)
     } catch (err) {
       notify(err.message, 'error')
     } finally {
@@ -304,6 +326,7 @@ export default function App() {
             <input
               type="date"
               value={range.start}
+              min={historyMinDate()}
               max={range.end}
               onChange={(e) => setRange((r) => ({ ...r, start: e.target.value }))}
             />
@@ -322,6 +345,14 @@ export default function App() {
             <span className="dot" />
             {geeChip.text}
           </span>
+
+          <a
+            className="header-link"
+            href={`${import.meta.env.BASE_URL}developers.html`}
+            title="ดึงข้อมูลแปลง NDVI และ Kc ไปใช้ต่อใน Postman / QGIS / Power BI"
+          >
+            API
+          </a>
 
           {auth.user ? (
             <UserMenu user={auth.user} onSignOut={() => auth.signOut()} />
@@ -355,7 +386,7 @@ export default function App() {
                 <ImportPanel
                   preview={preview}
                   setPreview={setPreview}
-                  existingCount={fields.length}
+                  existingCount={ownCount}
                   onImported={adoptFields}
                   notify={notify}
                 />
@@ -369,6 +400,8 @@ export default function App() {
                   onToggleDraw={() => setDrawing((d) => !d)}
                   onDelete={handleDeleteField}
                   onDeleteAll={handleDeleteAll}
+                  hiddenIds={hiddenIds}
+                  onToggleHidden={toggleHidden}
                   busy={deleting}
                 />
 
@@ -400,6 +433,8 @@ export default function App() {
               overlay={overlay}
               overlayOpacity={opacity}
               fieldOpacity={fieldOpacity}
+              hiddenIds={hiddenIds}
+              showFields={showFields}
               fitToken={fitToken}
             />
             <MapControls
@@ -414,6 +449,8 @@ export default function App() {
               overlayLoading={overlayLoading}
               fieldOpacity={fieldOpacity}
               setFieldOpacity={setFieldOpacity}
+              showFields={showFields}
+              setShowFields={setShowFields}
               disabled={!selected}
             />
             {drawing && (
